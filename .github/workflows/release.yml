@@ -42,4 +42,8 @@ jobs:
         run: SKIP_BUILD=1 scripts/release.sh
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" dist/release/* --title "$GITHUB_REF_NAME" --notes-file <(awk "/^## ${GITHUB_REF_NAME#v} /{f=1;next} /^## /{f=0} f" CHANGELOG.md)
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Install instructions, then this version's CHANGELOG section.
+          { sed "s/@VERSION@/$version/g" packaging/release-notes.md; awk "/^## $version /{f=1;next} /^## /{f=0} f" CHANGELOG.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/release/* --title "Invoice Generator $version" --notes-file notes.md
