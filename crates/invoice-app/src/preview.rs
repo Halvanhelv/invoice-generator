@@ -53,6 +53,14 @@ impl Preview {
         self.error = None;
     }
 
+    /// Back to the empty state ("appears as soon as the amount is valid").
+    pub fn clear(&mut self) {
+        self.texture = None;
+        self.pdf = None;
+        self.stale = false;
+        self.error = None;
+    }
+
     pub fn zoom(&self, available: Vec2) -> f32 {
         match self.fit {
             Fit::Page => (available.x / self.page_points.x).min(available.y / self.page_points.y),

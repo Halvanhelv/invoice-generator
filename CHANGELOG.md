@@ -11,6 +11,7 @@
 - The mail app list is tall enough to show every option.
 - **Updates from GitHub releases** (fastframe-update): daily check (can be turned off), Download Update, Restart to Update with automatic rollback. Releases are verified with an Ed25519 signature over `checksums.txt`; tampered signatures and files are refused (checked end to end against a local feed). Release scripts: `scripts/release.sh`, `scripts/sign-checksums.sh`, `.github/workflows/release.yml`. Asset names: `invoice-generator-v<version>-macos-universal.dmg`, `invoice-generator-v<version>-<arch>-unknown-linux-gnu.tar.gz`. `invoice-generator --version` prints the version.
 - The clipboard hint has a close (×) button.
+- Preview: with no amount entered the preview is empty instead of showing an earlier invoice, and the “last valid version” banner names what to fix instead of pointing at “highlighted fields”.
 - **“PDF on the clipboard” hint:** with Gmail in the browser or Spark (manual attach), a small window appears above all apps for 20 seconds: “The invoice PDF is on the clipboard — press ⌘V to attach”. It never takes focus, so ⌘V goes to the message.
 - SMTP is listed first in the mail options and marked as recommended.
 - **PDF font:** Avenir Next is no longer used. The PDF uses the bundled Inter (free, SIL OFL) on every platform, and there is no font setting. The pixel and glyph-position comparisons with the Avenir original were removed; import, verification and re-import of the references stay.

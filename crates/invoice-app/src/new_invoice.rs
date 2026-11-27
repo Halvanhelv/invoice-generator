@@ -126,9 +126,15 @@ impl Editor {
         let valid = self.validation.as_ref().filter(|v| v.can_preview()).and_then(|v| v.snapshot.clone());
         match valid {
             None => {
-                // Keep the last valid preview, clearly marked as not matching the form.
-                self.preview.stale = self.preview.pdf.is_some();
                 self.changed_at = None;
+                if self.draft.amount_text.trim().is_empty() && !self.draft.email_lines.iter().any(|(l, a)| !l.trim().is_empty() || !a.trim().is_empty()) {
+                    // Nothing entered yet: an earlier invoice's preview would only mislead.
+                    self.preview.clear();
+                    self.previewed = None;
+                } else {
+                    // Keep the last valid preview, clearly marked as not matching the form.
+                    self.preview.stale = self.preview.pdf.is_some();
+                }
             }
             Some(snapshot) => {
                 if self.previewed.as_ref() == Some(&snapshot) {
@@ -226,7 +232,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             if app.editor.preview.stale {
-                widgets::callout(ui, widgets::Tone::Warning, "The preview shows the last valid version. Fix the highlighted fields to update it.");
+                // Name what is wrong instead of pointing at "highlighted fields".
+                let problems: Vec<String> = app
+                    .editor
+                    .validation
+                    .as_ref()
+                    .map(|v| v.issues.iter().filter(|i| i.severity == invoice_core::validation::Severity::Error).map(|i| i.message.clone()).collect())
+                    .unwrap_or_default();
+                let text = match problems.as_slice() {
+                    [] => "The preview shows the last valid version and does not match the form yet.".to_string(),
+                    [one] => format!("The preview shows the last valid version. To update it: {one}"),
+                    [one, rest @ ..] => format!("The preview shows the last valid version. To update it: {one} (and {} more in the form)", rest.len()),
+                };
+                widgets::callout(ui, widgets::Tone::Warning, &text);
             }
             if let Some(e) = app.editor.preview.error.clone() {
                 widgets::callout(ui, widgets::Tone::Danger, &e);

@@ -555,3 +555,33 @@ fn update_card_states_have_a_clean_layout() {
     h.run_steps(2);
     assert!(h.query_by_label("Update to 9.9.9").is_some());
 }
+
+#[test]
+fn preview_is_cleared_without_an_amount_and_the_banner_names_the_problem() {
+    let e = env();
+    let mut h = harness(&e);
+    onboard(&mut h, &e);
+    type_into(&mut h, "Amount", "9999");
+    wait_until(&mut h, "preview", |a| a.editor.preview.pdf.is_some());
+    // Cleared amount: no stale invoice on screen.
+    set_amount(&mut h, "");
+    h.run_steps(4);
+    assert!(h.state().editor.preview.pdf.is_none(), "an empty amount shows no earlier invoice");
+    assert!(h.query_by_label_contains("The preview shows the last valid version").is_none());
+    assert!(h.query_by_label_contains("The preview appears here as soon as the amount is valid").is_some());
+    // An invalid amount keeps the last valid preview and says why it is stale.
+    set_amount(&mut h, "9999");
+    wait_until(&mut h, "preview again", |a| a.editor.preview.pdf.is_some());
+    set_amount(&mut h, "abc");
+    h.run_steps(4);
+    assert!(h.state().editor.preview.stale);
+    assert!(h.query_by_label_contains("To update it:").is_some());
+    assert!(h.query_by_label_contains("highlighted fields").is_none());
+}
+
+fn set_amount(h: &mut Harness<'static, App>, text: &str) {
+    let service = h.state().service();
+    h.state_mut().editor.draft.set_amount_text(text);
+    h.state_mut().editor.revalidate(&service);
+    h.run_steps(2);
+}
