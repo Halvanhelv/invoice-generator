@@ -1,0 +1,40 @@
+[package]
+name = "invoice-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Invoice Generator desktop app (egui + fastframe)"
+
+[lib]
+name = "invoice_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "invoice-generator"
+path = "src/main.rs"
+
+[dependencies]
+invoice-core = { path = "../invoice-core" }
+egui = { version = "=0.36.2", default-features = false, features = ["default_fonts"] }
+eframe = { version = "=0.36.2", default-features = false, features = ["glow", "wayland", "x11", "persistence"] }
+egui_extras = { version = "=0.36.2", default-features = false }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+uuid = { version = "1", features = ["v4"] }
+log = "0.4"
+rust_decimal = "1"
+fastframe-dirs = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+fastframe-log = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+fastframe-instance = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+fastframe-fonts = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+fastframe-text = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+# Self-update from GitHub releases: signed checksums, helper install, rollback.
+fastframe-update = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf", features = ["reqwest"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+anyhow = "1"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+
+[dev-dependencies]
+egui_kittest = { version = "=0.36.2", features = ["eframe"] }
+tempfile = "3"
+rust_decimal = "1"

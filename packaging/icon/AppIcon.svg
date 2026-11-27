@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5B8CFF"/>
+      <stop offset="0.55" stop-color="#3159F0"/>
+      <stop offset="1" stop-color="#1E33B8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EEF2FA"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C9D3EA"/>
+      <stop offset="1" stop-color="#E9EEF8"/>
+    </linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3EDB78"/>
+      <stop offset="1" stop-color="#16A34A"/>
+    </linearGradient>
+    <filter id="iconShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="12"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="18"/>
+      <feOffset dy="18"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.32"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- macOS icon grid: 824×824 squircle centred on a 1024 canvas -->
+  <g filter="url(#iconShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+  </g>
+
+  <!-- invoice sheet with folded corner -->
+  <g transform="rotate(-5 512 520)" filter="url(#soft)">
+    <path d="M318 220 H620 L716 316 V794 a34 34 0 0 1 -34 34 H318 a34 34 0 0 1 -34 -34 V254 a34 34 0 0 1 34 -34 Z" fill="url(#paper)"/>
+    <path d="M620 220 V286 a30 30 0 0 0 30 30 H716 Z" fill="url(#fold)"/>
+    <!-- header -->
+    <rect x="336" y="286" width="170" height="30" rx="15" fill="#3159F0"/>
+    <rect x="336" y="344" width="250" height="18" rx="9" fill="#CBD3E3"/>
+    <rect x="336" y="380" width="200" height="18" rx="9" fill="#CBD3E3"/>
+    <!-- line items -->
+    <rect x="336" y="452" width="200" height="18" rx="9" fill="#DCE2EE"/>
+    <rect x="590" y="452" width="76" height="18" rx="9" fill="#DCE2EE"/>
+    <rect x="336" y="494" width="170" height="18" rx="9" fill="#DCE2EE"/>
+    <rect x="590" y="494" width="76" height="18" rx="9" fill="#DCE2EE"/>
+    <rect x="336" y="536" width="190" height="18" rx="9" fill="#DCE2EE"/>
+    <rect x="590" y="536" width="76" height="18" rx="9" fill="#DCE2EE"/>
+    <!-- total -->
+    <rect x="336" y="604" width="330" height="4" rx="2" fill="#E3E8F2"/>
+    <rect x="336" y="640" width="330" height="76" rx="22" fill="#E6EDFF"/>
+    <text x="370" y="692" font-family="Helvetica Neue, Helvetica, Arial" font-weight="700" font-size="44" fill="#1E33B8">$</text>
+    <rect x="512" y="666" width="124" height="24" rx="12" fill="#3159F0"/>
+  </g>
+
+  <!-- verified badge -->
+  <g filter="url(#soft)">
+    <circle cx="716" cy="732" r="134" fill="#FFFFFF"/>
+    <circle cx="716" cy="732" r="114" fill="url(#check)"/>
+    <path d="M662 734 L700 772 L774 694" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

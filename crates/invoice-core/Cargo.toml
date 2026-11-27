@@ -1,0 +1,32 @@
+[package]
+name = "invoice-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Domain logic, PDF engine, verification, storage and email integration of Invoice Generator"
+
+[dependencies]
+krilla = { version = "0.8.2", default-features = false }
+rustybuzz = "0.20.1"
+ttf-parser = "0.25.1"
+hayro = "0.9.0"
+hayro-interpret = "0.9.0"
+rust_decimal = { version = "1", default-features = false, features = ["std", "serde-str"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+jiff = "0.2"
+regex = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = "2"
+base64 = "0.22"
+png = "0.17"
+log = "0.4"
+fastframe-file = { git = "https://github.com/crmne/fastframe", rev = "d5ae46d52f055ec8942765f64be4207c8c7c75bf" }
+keyring = { version = "3", features = ["apple-native", "sync-secret-service", "crypto-rust", "vendored"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"

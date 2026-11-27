@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.local.InvoiceGenerator</string>
+  <key>CFBundleName</key><string>Invoice Generator</string>
+  <key>CFBundleDisplayName</key><string>Invoice Generator</string>
+  <key>CFBundleExecutable</key><string>invoice-generator</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@BUILD@</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Invoice Generator creates an email draft with your invoice attached in your mail app (Apple Mail or Outlook). It never sends email.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Invoice Generator saves your invoice PDFs to Documents/Invoices (you can choose another folder in Settings).</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Invoice Generator saves or imports invoice PDFs in folders you choose.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Invoice Generator imports invoice PDFs you choose from Downloads.</string>
+  <key>NSHumanReadableCopyright</key><string>Personal use.</string>
+</dict>
+</plist>

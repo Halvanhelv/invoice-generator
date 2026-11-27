@@ -1,0 +1,19 @@
+# Build
+build/
+DerivedData/
+.build/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+dist/
+
+# PRIVATE: real invoices, reference PDFs, QA artifacts with personal data
+LocalReference/
+QA/artifacts/
+*.pdf
+*.invoicebackup
+!docs/**/*.md
+target/
+dist/
+*.pem
+*.key

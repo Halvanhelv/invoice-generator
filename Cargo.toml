@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/invoice-core", "crates/invoice-app"]
+
+[workspace.package]
+version = "1.2.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

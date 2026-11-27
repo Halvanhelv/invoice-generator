@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Invoice Generator
+Comment=Monthly invoices with verified PDFs
+Exec=invoice-generator
+Icon=invoice-generator
+Categories=Office;Finance;
+StartupWMClass=dev.local.InvoiceGenerator
