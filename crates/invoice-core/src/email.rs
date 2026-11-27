@@ -68,14 +68,15 @@ pub fn subject_and_body(s: &InvoiceSnapshot, totals: Option<&InvoiceTotals>, fil
     let all = &templates::ALL_VARIABLES;
     let t = |e: templates::TemplateError| ComposeError::Template(e.to_string());
     let subject = templates::render(&s.email.subject_template, &values, all).map_err(t)?.replace(['\n', '\r'], " ").trim().to_string();
-    let mut body = templates::render(&s.email.body_template, &values, all).map_err(t)?;
+    // An empty contact name must not leave "Hi ," in a greeting.
+    let mut body = tidy_empty_name(&templates::render(&s.email.body_template, &values, all).map_err(t)?);
     // With a breakdown the email is just the list and the total (then the signature), unless a
     // custom template places {{breakdown}} itself.
     let list = templates::breakdown(s);
     let placed = templates::placeholders(&s.email.body_template).unwrap_or_default().iter().any(|n| n == "breakdown");
     if !list.is_empty() && !placed {
         // A short greeting, then the list. Without a contact name the greeting is just "Hi,".
-        let intro = templates::render(crate::model::BREAKDOWN_INTRO, &values, all).map_err(t)?.replace("Hi ,", "Hi,");
+        let intro = tidy_empty_name(&templates::render(crate::model::BREAKDOWN_INTRO, &values, all).map_err(t)?);
         body = format!("{intro}\n\n{list}");
     }
     // A {{breakdown}} placeholder with no lines must not leave an empty gap.
@@ -91,9 +92,17 @@ pub fn subject_and_body(s: &InvoiceSnapshot, totals: Option<&InvoiceTotals>, fil
     Ok((subject, body))
 }
 
+/// "Hi ," (a greeting whose name placeholder was empty) becomes "Hi,", on any line.
+fn tidy_empty_name(text: &str) -> String {
+    text.lines().map(|l| if let Some(i) = l.find(" ,") { if l[..i].split_whitespace().count() == 1 && !l[..i].trim().is_empty() { format!("{},{}", l[..i].trim_end(), &l[i + 2..]) } else { l.to_string() } } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+        + if text.ends_with('\n') { "\n" } else { "" }
+}
+
 /// Builds the message for an invoice from its own snapshot (never from current settings).
 pub fn compose(s: &InvoiceSnapshot, totals: Option<&InvoiceTotals>, attachment: &Path, sha256: &str) -> Result<EmailMessage, ComposeError> {
-    let to_list = if s.email.recipient_email.is_empty() { &s.recipient.email } else { &s.email.recipient_email };
+    // The client's own address first; the Email settings address is only a fallback for a client
+    // without one (so an invoice for client B never goes to client A).
+    let to_list = if s.recipient.email.trim().is_empty() { &s.email.recipient_email } else { &s.recipient.email };
     let to = parse_addresses(to_list)?;
     if to.is_empty() {
         return Err(ComposeError::NoRecipient);
@@ -513,6 +522,24 @@ pub fn plain_text_to_markdown(text: &str) -> String {
     escaped.split("\n\n").map(|para| para.split('\n').collect::<Vec<_>>().join("  \n")).collect::<Vec<_>>().join("\n\n")
 }
 
+/// Whether the JSON names `file` inside an attachments list (any key containing "attach"), not
+/// merely somewhere in the text: a body that mentions the file name must not count.
+pub fn lists_attachment(v: &serde_json::Value, file: &str) -> bool {
+    fn names_file(v: &serde_json::Value, file: &str) -> bool {
+        match v {
+            serde_json::Value::String(s) => s == file || s.ends_with(&format!("/{file}")),
+            serde_json::Value::Array(a) => a.iter().any(|x| names_file(x, file)),
+            serde_json::Value::Object(o) => o.values().any(|x| names_file(x, file)),
+            _ => false,
+        }
+    }
+    match v {
+        serde_json::Value::Object(o) => o.iter().any(|(k, x)| (k.to_lowercase().contains("attach") && names_file(x, file)) || lists_attachment(x, file)),
+        serde_json::Value::Array(a) => a.iter().any(|x| lists_attachment(x, file)),
+        _ => false,
+    }
+}
+
 /// Finds a draft/message id in the CLI's JSON answer, whatever the exact key is.
 fn find_id(v: &serde_json::Value) -> Option<String> {
     match v {
@@ -623,8 +650,8 @@ impl Spark {
             Command::new(cli)
                 .args(["thread", id.as_str(), "--json"])
                 .output()
-                .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains(&name))
-        }) || answer.to_string().contains(&name);
+                .is_ok_and(|o| o.status.success() && serde_json::from_slice::<serde_json::Value>(&o.stdout).is_ok_and(|v| lists_attachment(&v, &name)))
+        }) || lists_attachment(&answer, &name);
         if let Some(bundle) = spark_bundle() {
             let _ = Command::new("/usr/bin/open").arg("-b").arg(bundle).status();
         }

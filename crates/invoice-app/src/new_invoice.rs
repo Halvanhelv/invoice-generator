@@ -82,8 +82,15 @@ impl Editor {
         // The generated invoice is shown in the result panel; start the next one with a clean preview.
         self.preview = Preview::default();
         self.previewed = None;
+        self.drop_pending_previews();
         let next = service.suggested_next_period().ok();
         self.reset(service, next);
+    }
+
+    /// A preview still being rendered belongs to an earlier form state: its result is dropped.
+    fn drop_pending_previews(&mut self) {
+        self.seq += 1;
+        self.shown_seq = self.seq;
     }
 
     pub fn revalidate(&mut self, service: &Arc<InvoiceService>) {
@@ -127,6 +134,7 @@ impl Editor {
         match valid {
             None => {
                 self.changed_at = None;
+                self.drop_pending_previews();
                 if self.draft.amount_text.trim().is_empty() && !self.draft.email_lines.iter().any(|(l, a)| !l.trim().is_empty() || !a.trim().is_empty()) {
                     // Nothing entered yet: an earlier invoice's preview would only mislead.
                     self.preview.clear();

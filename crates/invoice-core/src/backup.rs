@@ -98,7 +98,10 @@ fn load(path: &Path) -> Result<Archive, BackupError> {
         return Err(BackupError::Damaged("checksum mismatch".into()));
     }
     for (p, e) in &archive.files {
-        if p.contains("..") || !p.starts_with("Invoices/") || p.contains('\\') {
+        // Path components, not substrings: "Inc..pdf" is a valid file name, "Invoices/../x" is not.
+        let path = std::path::Path::new(p);
+        let escapes = path.components().any(|c| !matches!(c, std::path::Component::Normal(_)));
+        if escapes || !p.starts_with("Invoices/") || p.contains('\\') {
             return Err(BackupError::Damaged(format!("invalid file path {p}")));
         }
         let data = base64::engine::general_purpose::STANDARD.decode(&e.base64).map_err(|_| BackupError::Damaged(format!("file {p} is corrupt")))?;

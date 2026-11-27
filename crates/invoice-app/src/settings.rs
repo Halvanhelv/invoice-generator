@@ -157,7 +157,7 @@ fn validate_tab(tab: Tab, w: &AppSettings) -> Vec<String> {
                     problems.push(format!("{name}: {e}"));
                 }
             }
-            for (name, list) in [("Recipient Email", &w.email.recipient_email), ("CC", &w.email.cc), ("BCC", &w.email.bcc)] {
+            for (name, list) in [("Fallback Recipient Email", &w.email.recipient_email), ("CC", &w.email.cc), ("BCC", &w.email.bcc)] {
                 if let Err(e) = invoice_core::email::parse_addresses(list) {
                     problems.push(format!("{name}: {e}"));
                 }
@@ -364,7 +364,8 @@ fn email(app: &mut App, ui: &mut egui::Ui, w: &mut AppSettings) {
     }
     widgets::card(ui, |ui| {
         widgets::card_title(ui, "Recipient", None);
-        widgets::text_field(ui, "Recipient Email", &mut w.email.recipient_email);
+        widgets::text_field_with(ui, "Fallback Recipient Email", &mut w.email.recipient_email, "used only for a client without an email", false);
+        widgets::secondary(ui, "Each invoice goes to its client's email (Settings › Recipients). This address is used only when that client has none.");
         widgets::two_columns(
             ui,
             |ui| {

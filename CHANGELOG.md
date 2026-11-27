@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.2 — 2026-11-27
+
+Bug fixes from a review pass (each one has a regression test):
+
+- A date typed into a date field is used even when you generate right away (⌘S or Generate) without leaving the field.
+- Each invoice is emailed to its own client's address (Settings › Recipients). The Email settings address is now only a fallback for a client without one; before, every invoice went to the first client.
+- Backup and restore no longer fail when a stored file name contains “..” (e.g. a company name ending in a dot).
+- An IBAN written with spaces is refused when the payment details are confirmed (it is never changed automatically); before, it was accepted and every invoice then failed verification.
+- Text the PDF check would reject is reported in the form before Generate: other dates or amounts, a second bank-account-like code, tabs, and characters the invoice font cannot print (e.g. Georgian).
+- Sending a copy over SMTP no longer moves a Paid or Archived invoice back to Sent.
+- A preview that finishes after the form was cleared or became invalid no longer reappears.
+- No “Hi ,” greeting when the client has no contact name.
+- “US$” is accepted only for dollar amounts.
+- Spark: the attachment is confirmed only from the draft's attachments list, not from the file name appearing anywhere.
+
 ## 1.2.1 — 2026-11-27
 
 - Preview: with no amount entered the preview is empty instead of showing an earlier invoice, and the “last valid version” banner names what to fix instead of pointing at “highlighted fields”.

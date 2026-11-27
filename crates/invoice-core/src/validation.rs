@@ -323,6 +323,7 @@ pub fn validate(draft: &InvoiceDraft, ctx: &ValidationContext) -> Validation {
             Err(e) => issues.push(Issue::new(F::Email, S::Error, format!("Email breakdown: {e}"))),
         }
     }
+    issues.extend(printable_text_issues(&snapshot));
     match templates::filename(&settings.invoice.filename_template, &templates::values(&snapshot, totals.as_ref(), None)) {
         Ok(name) => snapshot.filename = name,
         Err(e) => {
@@ -331,4 +332,48 @@ pub fn validate(draft: &InvoiceDraft, ctx: &ValidationContext) -> Validation {
         }
     }
     Validation { snapshot: Some(snapshot), totals, parsed_amount: parsed, issues }
+}
+
+/// Free text printed on the PDF must pass the same checks as the final PDF verification, so the
+/// form reports a problem before Generate instead of verification failing afterwards: no extra
+/// dates, amounts or IBAN-like codes (they could be mistaken for the invoice's own), and only
+/// characters the PDF font can draw.
+pub fn printable_text_issues(s: &InvoiceSnapshot) -> Vec<Issue> {
+    use std::sync::LazyLock;
+    static DATE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}-\d{1,2}/\d{1,2}/\d{4}").unwrap());
+    static MONEY: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[$€£] [\d,]+\.\d{2}").unwrap());
+    static IBAN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b").unwrap());
+    let fields: [(IssueField, &str, &str); 11] = [
+        (IssueField::Sender, "Your name", &s.sender.full_name),
+        (IssueField::Sender, "Your address", &s.sender.address),
+        (IssueField::Sender, "Your country", &s.sender.country),
+        (IssueField::Sender, "Your email", &s.sender.email),
+        (IssueField::Sender, "Your phone", &s.sender.phone),
+        (IssueField::Recipient, "Client company", &s.recipient.company_name),
+        (IssueField::Recipient, "Client address", &s.recipient.address),
+        (IssueField::Recipient, "Client country", &s.recipient.country),
+        (IssueField::Recipient, "Client email", &s.recipient.email),
+        (IssueField::Product, "Product title", &s.line_item.title),
+        (IssueField::Product, "Product description", &s.line_item.description),
+    ];
+    let mut out = Vec::new();
+    for (field, name, text) in fields {
+        let problem = if let Some(c) = crate::pdf::fonts::uncovered_char(text) {
+            Some(if c.is_whitespace() || c.is_control() {
+                format!("{name} contains a tab or another invisible character; use plain spaces.")
+            } else {
+                format!("{name} contains “{c}”, which the invoice font cannot print. Use Latin letters there.")
+            })
+        } else if let Some(m) = DATE.find(text) {
+            Some(format!("{name} contains the date “{}”. The invoice may only show its own dates; write it out in words.", m.as_str()))
+        } else if let Some(m) = MONEY.find(text) {
+            Some(format!("{name} contains the amount “{}”. The invoice may only show its own amounts.", m.as_str()))
+        } else {
+            IBAN.find(text).map(|m| format!("{name} contains “{}”, which looks like a bank account number. Only the payment details may contain one.", m.as_str()))
+        };
+        if let Some(p) = problem {
+            out.push(Issue::new(field, Severity::Error, p));
+        }
+    }
+    out
 }

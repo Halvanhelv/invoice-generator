@@ -68,6 +68,21 @@ pub struct FontSet {
 static BUNDLED_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
 static BUNDLED_BOLD: &[u8] = include_bytes!("../../assets/fonts/Inter-Bold.ttf");
 
+/// The first character of `text` the PDF font cannot draw (e.g. Georgian or emoji), if any.
+/// Whitespace other than a plain space and line breaks also counts: it cannot be laid out.
+pub fn uncovered_char(text: &str) -> Option<char> {
+    static FACES: std::sync::LazyLock<(ttf_parser::Face<'static>, ttf_parser::Face<'static>)> = std::sync::LazyLock::new(|| {
+        (ttf_parser::Face::parse(BUNDLED_REGULAR, 0).expect("bundled font"), ttf_parser::Face::parse(BUNDLED_BOLD, 0).expect("bundled font"))
+    });
+    let (regular, bold) = &*FACES;
+    text.chars().find(|&c| {
+        if c == '\n' || c == '\r' || c == ' ' {
+            return false;
+        }
+        c.is_control() || c.is_whitespace() && c != ' ' || regular.glyph_index(c).is_none() || bold.glyph_index(c).is_none()
+    })
+}
+
 impl FontSet {
     /// The PDF font (bundled Inter).
     pub fn standard() -> FontSet {

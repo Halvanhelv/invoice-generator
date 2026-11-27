@@ -116,14 +116,16 @@ pub fn date_field(ui: &mut Ui, label: &str, value: CalendarDate, buffer: &mut St
             if !ui.memory(|m| m.has_focus(id)) {
                 *buffer = value.iso();
             }
-            let parsed = CalendarDate::parse_iso(buffer.trim());
             let r = ui.add(input(buffer, false, 1).id(id).hint_text("YYYY-MM-DD"));
+            // Parsed after the edit, so the text typed in this frame is what reaches the draft
+            // (generating right after typing must use the new date).
+            let parsed = CalendarDate::parse_iso(buffer.trim());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, label));
             if parsed.is_none() && !buffer.trim().is_empty() {
                 ui.label(RichText::new("Use the format YYYY-MM-DD").size(11.5).color(palette(ui).danger));
             }
             match parsed {
-                Some(d) if d != value && (r.lost_focus() || r.changed()) => Some(d),
+                Some(d) if d != value => Some(d),
                 _ => None,
             }
         })

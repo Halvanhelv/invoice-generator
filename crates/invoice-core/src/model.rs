@@ -153,7 +153,9 @@ pub enum PaymentIssue {
 impl PaymentIssue {
     /// Blocking issues prevent generation; the others are warnings shown before confirmation.
     pub fn is_blocking(&self) -> bool {
-        matches!(self, PaymentIssue::Missing(_) | PaymentIssue::SurroundingWhitespace(_) | PaymentIssue::LineBreak(_) | PaymentIssue::RepeatedSpaces(_))
+        // A malformed IBAN blocks too: the PDF verifier requires exactly one well-formed IBAN, so
+        // every invoice would fail verification. Values are never changed automatically.
+        matches!(self, PaymentIssue::Missing(_) | PaymentIssue::SurroundingWhitespace(_) | PaymentIssue::LineBreak(_) | PaymentIssue::RepeatedSpaces(_) | PaymentIssue::InvalidIbanFormat)
     }
 
     pub fn message(&self) -> String {
@@ -163,7 +165,7 @@ impl PaymentIssue {
             PaymentIssue::LineBreak(f) => format!("{} contains a line break.", f.title()),
             PaymentIssue::RepeatedSpaces(f) => format!("{} contains two or more spaces in a row.", f.title()),
             PaymentIssue::InvalidIbanFormat => {
-                "The IBAN does not look like an IBAN (2 letters, 2 digits, then letters/digits, no spaces).".into()
+                "The IBAN must be written without spaces: 2 letters, 2 digits, then letters and digits (e.g. GB82WEST12345698765432).".into()
             }
             PaymentIssue::InvalidIbanChecksum => {
                 "The IBAN check digits are not valid (ISO 13616 mod-97 check failed). Check every character.".into()

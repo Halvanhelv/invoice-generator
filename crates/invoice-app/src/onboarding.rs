@@ -449,7 +449,6 @@ fn complete(app: &mut App, mut settings: AppSettings) {
     settings.invoice.product_title = o.product_title.clone();
     settings.invoice.product_description = o.product_description.clone();
     settings.invoice.starting_invoice_number = start;
-    settings.email.recipient_email = recipient.email.clone();
     if let Err(e) = service.store.save_settings(&settings).and_then(|_| service.store.confirm_payment(&o.payment, invoice_core::store::now_unix()).map(|_| ())) {
         o.error = Some(e.to_string());
         return;

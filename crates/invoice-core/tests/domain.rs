@@ -352,9 +352,14 @@ fn email_is_built_from_snapshot() {
     let mut bad = november();
     bad.email.cc = "not an address".into();
     assert!(compose(&bad, None, std::path::Path::new("/tmp/a.pdf"), "").is_err());
+    // Injection attempts are refused in the client's address and in the fallback address.
     let mut injected = november();
-    injected.email.recipient_email = "a@example.com\" & do shell script \"x".into();
+    injected.recipient.email = "a@example.com\" & do shell script \"x".into();
     assert!(compose(&injected, None, std::path::Path::new("/tmp/a.pdf"), "").is_err());
+    let mut fallback = november();
+    fallback.recipient.email.clear();
+    fallback.email.recipient_email = "a@example.com\" & do shell script \"x".into();
+    assert!(compose(&fallback, None, std::path::Path::new("/tmp/a.pdf"), "").is_err());
 }
 
 #[test]

@@ -429,7 +429,10 @@ impl InvoiceService {
         let from = crate::smtp::from_mailbox(&settings.email.smtp, &name).map_err(ServiceError::Smtp)?;
         let message = crate::smtp::build_message(&m, from, pdf).map_err(ServiceError::Smtp)?;
         (self.smtp)(&settings.email.smtp, &password, Some(&message)).map_err(ServiceError::Smtp)?;
-        let _ = self.store.set_status(id, InvoiceStatus::Sent, self.now());
+        // Sending again (a copy) never moves a Paid or Archived invoice back to Sent.
+        if matches!(record.status, InvoiceStatus::Draft | InvoiceStatus::Generated | InvoiceStatus::EmailPrepared) {
+            let _ = self.store.set_status(id, InvoiceStatus::Sent, self.now());
+        }
         log::info!("invoice {} sent over SMTP", record.number);
         Ok(format!("Invoice {} was sent to {}.", record.number, m.to.join(", ")))
     }

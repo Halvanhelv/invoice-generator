@@ -181,7 +181,9 @@ pub fn parse_amount(input: &str, currency: Currency) -> Result<ParsedAmount, Mon
         return Err(MoneyParseError::Negative);
     }
     // Optional currency markers.
-    for prefix in ["US$", currency.symbol(), currency.code()] {
+    // "US$" belongs to dollars only; for euros or pounds it is a currency mismatch, not a marker.
+    let us = if currency == Currency::Usd { "US$" } else { "\u{0}" };
+    for prefix in [us, currency.symbol(), currency.code()] {
         if text.to_uppercase().starts_with(&prefix.to_uppercase()) {
             text = text[prefix.len()..].to_string();
             break;
