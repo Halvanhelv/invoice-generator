@@ -17,3 +17,14 @@ target/
 dist/
 *.pem
 *.key
+# Keys and credentials never belong in the repository
+*.p12
+*.pfx
+*.keychain
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.env
+.env.*
+*update-signing-key*

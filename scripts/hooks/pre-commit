@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Refuses a commit that would add a private key, token or credential file.
+# Enabled with: git config core.hooksPath scripts/hooks
+set -euo pipefail
+fail=0
+names=$(git diff --cached --name-only --diff-filter=ACMR)
+for f in $names; do
+  case "$f" in
+    *.pem|*.key|*.p12|*.pfx|*.keychain|*.keystore|*id_rsa*|*id_ed25519*|*id_ecdsa*|*.env|.env.*|*update-signing-key*)
+      echo "pre-commit: refusing to commit a key or credential file: $f" >&2; fail=1 ;;
+  esac
+done
+# Content of the staged changes only (added lines); this file itself only holds the patterns.
+if git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude)scripts/hooks/pre-commit' | grep -E '^\+' | grep -v '^+++' | grep -qE \
+  'BEGIN [A-Z ]*PRIVATE KEY|BEGIN OPENSSH PRIVATE KEY|ssh-(rsa|ed25519|dss) AAAA[0-9A-Za-z+/]{20}|ecdsa-sha2-nistp[0-9]+ AAAA|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|gh[ousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|MC4CAQAwBQYDK2VwBCIEI'; then
+  echo "pre-commit: the staged changes contain what looks like a private key or token." >&2
+  git diff --cached -U0 -- . ':(exclude)scripts/hooks/pre-commit' | grep -nE 'BEGIN [A-Z ]*PRIVATE KEY|ssh-(rsa|ed25519)|ghp_|github_pat_|AKIA|xox|sk-|MC4CAQAw' | cut -c1-60 >&2
+  fail=1
+fi
+exit $fail

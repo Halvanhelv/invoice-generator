@@ -204,6 +204,8 @@ The app updates itself from its GitHub releases (`Halvanhelv/invoice-generator`)
 2. Locally: `scripts/release.sh` builds the macOS image and writes `dist/release/` with `checksums.txt` and `checksums.txt.sig`; upload these to the GitHub release `v<version>`.
 3. Or push the tag `v<version>`: `.github/workflows/release.yml` builds macOS and Linux, signs and publishes. It needs the repository secret `UPDATE_SIGNING_KEY` (the PEM private key).
 
+Keys never enter the repository: `.gitignore` excludes key files, `scripts/hooks/pre-commit` refuses commits that add a private key or token (enable it once per clone with `git config core.hooksPath scripts/hooks`), and the `secret-scan` workflow runs gitleaks on every push.
+
 The private key lives outside the repository in `~/.config/invoice-generator/update-signing-key.pem`. **Back it up**: without it no installed copy will accept a new release.
 
 ## macOS permissions
