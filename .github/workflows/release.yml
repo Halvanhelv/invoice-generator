@@ -46,4 +46,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           # Install instructions, then this version's CHANGELOG section.
           { sed "s/@VERSION@/$version/g" packaging/release-notes.md; awk "/^## $version /{f=1;next} /^## /{f=0} f" CHANGELOG.md; } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/release/* --title "Invoice Generator $version" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # The tag was moved: replace the assets with this build, keep the release.
+            gh release upload "$GITHUB_REF_NAME" dist/release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/release/* --title "Invoice Generator $version" --notes-file notes.md
+          fi
