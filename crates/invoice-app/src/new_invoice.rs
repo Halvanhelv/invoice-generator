@@ -425,16 +425,28 @@ fn editor_form(app: &mut App, ui: &mut egui::Ui, service: &Arc<InvoiceService>) 
         if ed.draft.revising_invoice_id.is_none() {
             if let Some(v) = &ed.validation {
                 if v.issues.iter().any(|i| i.severity == Severity::Warning && i.message.contains("already invoiced")) {
-                    if let Ok(next) = service.suggested_next_period() {
+                    if let (Ok(next), Ok(invoiced)) = (service.suggested_next_period(), service.invoiced_periods()) {
                         if next != ed.draft.period {
+                            let numbers = |p: &BillingPeriod| invoiced.get(p).map(|n| n.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                            // Months between this one and the suggestion that are invoiced too: say so,
+                            // otherwise jumping e.g. from November to January looks like a mistake.
+                            let mut skipped = Vec::new();
+                            let mut m = ed.draft.period.next();
+                            while m < next {
+                                if invoiced.contains_key(&m) {
+                                    skipped.push(format!("{m} ({})", numbers(&m)));
+                                }
+                                m = m.next();
+                            }
                             widgets::callout_with(ui, widgets::Tone::Info, |ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(format!("{} is already invoiced.", ed.draft.period)).color(p.accent));
-                                    if widgets::link_button(ui, &format!("Switch to {next} →")).clicked() {
-                                        ed.draft.set_period(next, ed.today);
-                                        changed = true;
-                                    }
-                                });
+                                ui.label(RichText::new(format!("{} is already invoiced ({}).", ed.draft.period, numbers(&ed.draft.period))).color(p.accent));
+                                if !skipped.is_empty() {
+                                    ui.label(RichText::new(format!("{} {} invoiced too, so the next month without an invoice is {next}.", skipped.join(", "), if skipped.len() == 1 { "is" } else { "are" })).color(p.accent));
+                                }
+                                if widgets::link_button(ui, &format!("Switch to {next} →")).clicked() {
+                                    ed.draft.set_period(next, ed.today);
+                                    changed = true;
+                                }
                             });
                         }
                     }

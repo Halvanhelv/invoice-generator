@@ -138,6 +138,18 @@ impl InvoiceService {
     }
 
     /// The month after the latest invoiced period (or the current month when there is none).
+    /// Invoice numbers per billing month, for explaining a suggested month.
+    pub fn invoiced_periods(&self) -> Result<BTreeMap<BillingPeriod, Vec<i64>>, ServiceError> {
+        let mut m: BTreeMap<BillingPeriod, Vec<i64>> = BTreeMap::new();
+        for r in self.store.invoices()? {
+            m.entry(r.period()).or_default().push(r.number);
+        }
+        for v in m.values_mut() {
+            v.sort();
+        }
+        Ok(m)
+    }
+
     pub fn suggested_next_period(&self) -> Result<BillingPeriod, ServiceError> {
         Ok(self.store.invoices()?.iter().map(InvoiceRecord::period).max().map(|p| p.next()).unwrap_or(BillingPeriod::containing(self.today())))
     }

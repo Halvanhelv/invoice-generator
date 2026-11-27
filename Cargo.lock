@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "invoice-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "invoice-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "fastframe-file",
