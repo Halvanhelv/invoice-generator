@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.3 — 2026-12-17
 
 The month you pick is the month invoiced (each change has a regression test):
 
