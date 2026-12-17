@@ -308,7 +308,7 @@ fn assert_clean_layout(h: &Harness<'static, App>, what: &str, size: (f64, f64)) 
     let mut boxes = Boxes::new();
     collect(&h.root(), egui::accesskit::Rect { x0: 0.0, y0: 0.0, x1: size.0, y1: size.1 }, &mut boxes);
     // An open dialog covers the screen behind it (it comes last in the tree): judge only the dialog.
-    if let Some(i) = boxes.iter().position(|(n, _)| n.contains("Email preview — Invoice") || n.contains("The email could not be prepared")) {
+    if let Some(i) = boxes.iter().position(|(n, _)| n.contains("Email preview — Invoice") || n.contains("The email could not be prepared") || n.contains("A file with this name already exists")) {
         boxes.drain(..i);
     }
     // Fixed bottom bars (New Invoice actions, Settings save): content scrolled below their top edge
@@ -584,4 +584,41 @@ fn set_amount(h: &mut Harness<'static, App>, text: &str) {
     h.state_mut().editor.draft.set_amount_text(text);
     h.state_mut().editor.revalidate(&service);
     h.run_steps(2);
+}
+
+#[test]
+fn month_notices_and_the_conflict_dialog_have_a_clean_layout() {
+    let (w, hgt) = (1100.0, 700.0);
+    let e = env();
+    let service = invoice_app::build_service(e.data.clone(), true);
+    let data = e.data.clone();
+    let (_tx, rx) = std::sync::mpsc::channel();
+    std::mem::forget(_tx);
+    let mut h = Harness::builder().with_size([w as f32, hgt as f32]).with_max_steps(64).build_eframe(move |cc| App::new(cc.egui_ctx.clone(), service, data, rx));
+    onboard(&mut h, &e);
+    let month = h.state().editor.draft.period;
+    set_amount(&mut h, "100");
+    h.get_by_label("Generate PDF").click_accesskit();
+    h.step();
+    wait_until(&mut h, "generation", |a| !a.busy && a.last_result.is_some());
+    set_amount(&mut h, "100");
+    assert!(h.query_by_label(&format!("Make another invoice for {month}")).is_some());
+    assert_clean_layout(&h, "already invoiced notice", (w, hgt));
+
+    h.get_by_label(&format!("Make another invoice for {month}")).click_accesskit();
+    h.run_steps(3);
+    h.get_by_label("Generate PDF").click_accesskit();
+    h.step();
+    wait_until(&mut h, "conflict", |a| !a.busy && matches!(a.modal, invoice_app::app::Modal::Conflict { .. }));
+    assert_clean_layout(&h, "conflict dialog for another invoice's file", (w, hgt));
+    h.state_mut().modal = invoice_app::app::Modal::None;
+    h.run_steps(2);
+
+    let service = h.state().service();
+    let today = h.state().editor.draft.dates.issue_date;
+    h.state_mut().editor.draft.set_period(month.next().next(), today);
+    h.state_mut().editor.revalidate(&service);
+    h.run_steps(3);
+    assert!(h.query_by_label(&format!("Invoice {} in advance", month.next().next())).is_some());
+    assert_clean_layout(&h, "future month notice", (w, hgt));
 }
