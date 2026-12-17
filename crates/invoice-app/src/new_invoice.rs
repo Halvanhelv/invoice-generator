@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::{Key, RichText};
-use invoice_core::dates::{BillingPeriod, CalendarDate, DateField, ENGLISH_MONTHS};
+use invoice_core::dates::{BillingPeriod, CalendarDate, DateField};
 use invoice_core::model::InvoiceSnapshot;
 use invoice_core::money::Currency;
 use invoice_core::service::InvoiceService;
-use invoice_core::validation::{InvoiceDraft, Severity, Validation};
+use invoice_core::validation::{InvoiceDraft, IssueKind, Severity, Validation};
 
 use crate::app::App;
 use crate::jobs::JobResult;
@@ -78,13 +78,14 @@ impl Editor {
         self.revalidate(service);
     }
 
-    pub fn after_generate(&mut self, service: &Arc<InvoiceService>) {
-        // The generated invoice is shown in the result panel; start the next one with a clean preview.
+    /// The generated invoice is shown in the result panel. The form starts clean but stays on the
+    /// month just invoiced: it never moves to another month by itself, and that month now asks
+    /// for a confirmation before a second invoice.
+    pub fn after_generate(&mut self, service: &Arc<InvoiceService>, period: BillingPeriod) {
         self.preview = Preview::default();
         self.previewed = None;
         self.drop_pending_previews();
-        let next = service.suggested_next_period().ok();
-        self.reset(service, next);
+        self.reset(service, Some(period));
     }
 
     /// A preview still being rendered belongs to an earlier form state: its result is dropped.
@@ -393,17 +394,22 @@ fn editor_form(app: &mut App, ui: &mut egui::Ui, service: &Arc<InvoiceService>) 
     // Period and number
     widgets::card(ui, |ui| {
         widgets::card_title(ui, "Invoice", None);
-        let mut month = ed.draft.period.month;
-        let mut year = ed.draft.period.year;
+        let mut period = ed.draft.period;
         ui.columns(2, |c| {
             widgets::field_label(&mut c[0], "Invoice Month");
-            c[0].horizontal(|ui| {
-                egui::ComboBox::from_id_salt("month").width(120.0).selected_text(ENGLISH_MONTHS[month as usize - 1]).show_ui(ui, |ui| {
-                    for (i, name) in ENGLISH_MONTHS.iter().enumerate() {
-                        ui.selectable_value(&mut month, i as u8 + 1, *name);
-                    }
-                });
-                ui.add(egui::DragValue::new(&mut year).range(2000..=2100).speed(0.1));
+            // One list of whole months (newest first): picking a month never keeps another year,
+            // and a click or a scroll never changes it by accident.
+            let current = BillingPeriod::containing(ed.today);
+            let mut months: Vec<BillingPeriod> = std::iter::successors(Some(current.next().next().next()), |m| Some(m.previous())).take(28).collect();
+            if !months.contains(&period) {
+                months.push(period);
+                months.sort_by(|a, b| b.cmp(a));
+            }
+            egui::ComboBox::from_id_salt("month").width(c[0].available_width().min(180.0)).selected_text(period.to_string()).height(320.0).show_ui(&mut c[0], |ui| {
+                for m in months {
+                    let label = if m == current { format!("{m}  ·  this month") } else { m.to_string() };
+                    ui.selectable_value(&mut period, m, label);
+                }
             });
             widgets::field_label(&mut c[1], "Invoice Number");
             let suggested = ed.validation.as_ref().and_then(|v| v.snapshot.as_ref().map(|s| s.number)).or(ed.suggested_number);
@@ -424,43 +430,11 @@ fn editor_form(app: &mut App, ui: &mut egui::Ui, service: &Arc<InvoiceService>) 
                 }
             });
         });
-        if (month, year) != (ed.draft.period.month, ed.draft.period.year) {
-            if let Some(period) = BillingPeriod::new(year, month) {
-                ed.draft.set_period(period, ed.today);
-                changed = true;
-            }
+        if period != ed.draft.period {
+            ed.draft.set_period(period, ed.today);
+            changed = true;
         }
-        if ed.draft.revising_invoice_id.is_none() {
-            if let Some(v) = &ed.validation {
-                if v.issues.iter().any(|i| i.severity == Severity::Warning && i.message.contains("already invoiced")) {
-                    if let (Ok(next), Ok(invoiced)) = (service.suggested_next_period(), service.invoiced_periods()) {
-                        if next != ed.draft.period {
-                            let numbers = |p: &BillingPeriod| invoiced.get(p).map(|n| n.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-                            // Months between this one and the suggestion that are invoiced too: say so,
-                            // otherwise jumping e.g. from November to January looks like a mistake.
-                            let mut skipped = Vec::new();
-                            let mut m = ed.draft.period.next();
-                            while m < next {
-                                if invoiced.contains_key(&m) {
-                                    skipped.push(format!("{m} ({})", numbers(&m)));
-                                }
-                                m = m.next();
-                            }
-                            widgets::callout_with(ui, widgets::Tone::Info, |ui| {
-                                ui.label(RichText::new(format!("{} is already invoiced ({}).", ed.draft.period, numbers(&ed.draft.period))).color(p.accent));
-                                if !skipped.is_empty() {
-                                    ui.label(RichText::new(format!("{} {} invoiced too, so the next month without an invoice is {next}.", skipped.join(", "), if skipped.len() == 1 { "is" } else { "are" })).color(p.accent));
-                                }
-                                if widgets::link_button(ui, &format!("Switch to {next} →")).clicked() {
-                                    ed.draft.set_period(next, ed.today);
-                                    changed = true;
-                                }
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        month_callouts(ed, ui, service, &mut changed);
     });
 
     // Dates
@@ -517,10 +491,66 @@ fn editor_form(app: &mut App, ui: &mut egui::Ui, service: &Arc<InvoiceService>) 
     });
 
     if let Some(v) = &ed.validation {
-        let shown: Vec<_> = v.issues.iter().filter(|i| !(i.severity == Severity::Warning && i.message.contains("already invoiced"))).filter(|i| i.field != invoice_core::validation::IssueField::Amount && !(i.field == invoice_core::validation::IssueField::Email && i.message.to_lowercase().contains("breakdown"))).cloned().collect();
+        let shown: Vec<_> = v.issues.iter().filter(|i| i.kind == IssueKind::General).filter(|i| i.field != invoice_core::validation::IssueField::Amount && !(i.field == invoice_core::validation::IssueField::Email && i.message.to_lowercase().contains("breakdown"))).cloned().collect();
         widgets::issues(ui, &shown);
     }
     changed
+}
+
+/// The month's own notices: it already has an invoice, or it has not started yet. Each one blocks
+/// Generate until confirmed for this month with its button.
+fn month_callouts(ed: &mut Editor, ui: &mut egui::Ui, service: &Arc<InvoiceService>, changed: &mut bool) {
+    let p = theme::palette(ui);
+    let Some(v) = &ed.validation else { return };
+    let period = ed.draft.period;
+    let current = BillingPeriod::containing(ed.today);
+    for issue in v.issues.iter().filter(|i| i.kind != IssueKind::General).cloned().collect::<Vec<_>>() {
+        let pending = issue.severity == Severity::NeedsConfirmation;
+        let tone = if pending { widgets::Tone::Warning } else { widgets::Tone::Info };
+        widgets::callout_with(ui, tone, |ui| {
+            ui.label(RichText::new(&issue.message).color(if pending { p.warning } else { p.accent }));
+            match issue.kind {
+                IssueKind::AlreadyInvoiced => {
+                    if pending && widgets::secondary_button(ui, &format!("Make another invoice for {period}"), true).clicked() {
+                        ed.draft.confirmed_duplicate_period = Some(period);
+                        *changed = true;
+                    }
+                    // The next month without an invoice, offered only once it has started.
+                    if let (Ok(next), Ok(invoiced)) = (service.suggested_next_period(), service.invoiced_periods()) {
+                        if next != period && next <= current {
+                            let numbers = |p: &BillingPeriod| invoiced.get(p).map(|n| n.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                            let mut skipped = Vec::new();
+                            let mut m = period.next();
+                            while m < next {
+                                if invoiced.contains_key(&m) {
+                                    skipped.push(format!("{m} ({})", numbers(&m)));
+                                }
+                                m = m.next();
+                            }
+                            if !skipped.is_empty() {
+                                ui.label(RichText::new(format!("{} {} invoiced too, so the next month without an invoice is {next}.", skipped.join(", "), if skipped.len() == 1 { "is" } else { "are" })).color(p.accent));
+                            }
+                            if widgets::link_button(ui, &format!("Switch to {next} →")).clicked() {
+                                ed.draft.set_period(next, ed.today);
+                                *changed = true;
+                            }
+                        }
+                    }
+                }
+                IssueKind::FuturePeriod => {
+                    if widgets::secondary_button(ui, &format!("Invoice {period} in advance"), true).clicked() {
+                        ed.draft.confirmed_future_period = Some(period);
+                        *changed = true;
+                    }
+                    if widgets::link_button(ui, &format!("Switch to {current} →")).clicked() {
+                        ed.draft.set_period(current, ed.today);
+                        *changed = true;
+                    }
+                }
+                IssueKind::General => {}
+            }
+        });
+    }
 }
 
 fn actions_bar(app: &mut App, ui: &mut egui::Ui) {
@@ -528,7 +558,7 @@ fn actions_bar(app: &mut App, ui: &mut egui::Ui) {
     let v = app.editor.validation.as_ref();
     let can = v.is_some_and(|v| v.can_generate()) && !app.busy;
     let total = v.and_then(|v| v.totals.as_ref()).map(|t| t.total.invoice());
-    let filename = v.and_then(|v| v.snapshot.as_ref()).map(|s| (s.number, s.filename.clone()));
+    let filename = v.and_then(|v| v.snapshot.as_ref()).map(|s| (format!("{} · {}", s.number, s.period), s.filename.clone()));
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.label(RichText::new("TOTAL").size(11.0).color(p.secondary));

@@ -10,7 +10,8 @@ use uuid::Uuid;
 
 pub enum JobResult {
     Preview { seq: u64, result: Result<(Vec<u8>, crate::preview::Page), String> },
-    Generated { result: Result<GenerateOutcome, ServiceError>, then_email: bool },
+    /// `draft` is what was generated, so a name conflict can be resolved for exactly that draft.
+    Generated { result: Result<GenerateOutcome, ServiceError>, then_email: bool, draft: Box<invoice_core::validation::InvoiceDraft> },
     Email { invoice: Uuid, result: Result<ComposeResult, ServiceError> },
     Imported(Vec<(String, Result<ImportedInvoice, String>)>),
     Message(Result<String, String>),

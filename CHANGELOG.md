@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+The month you pick is the month invoiced (each change has a regression test):
+
+- After an invoice is made, the form stays on its month. Before, it moved to the month after the latest invoice, so pressing Generate again made an invoice for the next month (or, after picking December again, for December of the next year).
+- A second invoice for a month that already has one needs an explicit confirmation for that month. Before, it was only a hint and Generate went ahead.
+- An invoice for a month after the current one needs an explicit confirmation.
+- The month is picked from one list of months (“December 2026”), not a month list plus a draggable year.
+- Replace Existing File generates the invoice the dialog asked about, even if the form changed meanwhile, and is not offered when the file is the PDF of another invoice in the history.
+- The email preview and the bottom bar show the invoice's month next to its number.
+
 ## 1.2.2 — 2026-11-27
 
 Bug fixes from a review pass (each one has a regression test):

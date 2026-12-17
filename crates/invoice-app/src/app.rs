@@ -23,13 +23,15 @@ pub enum Screen {
 /// What to do after the user resolves a file-name conflict.
 #[derive(Clone, Debug)]
 pub enum PendingExport {
-    Generate { then_email: bool },
+    /// The draft that ran into the conflict: resolving it generates exactly that, whatever the form shows by then.
+    Generate { then_email: bool, draft: Box<invoice_core::validation::InvoiceDraft> },
     Reexport { invoice: Uuid, dir: PathBuf },
 }
 
 pub enum Modal {
     None,
-    Conflict { existing: PathBuf, suggested: String, action: PendingExport },
+    /// `owner`: the existing file is the PDF of that invoice, so it cannot be replaced.
+    Conflict { existing: PathBuf, suggested: String, owner: Option<i64>, action: PendingExport },
     EmailFailed { message: String, fallback: Option<EmailFallback>, invoice: Uuid },
     Info { title: String, text: String },
     ConfirmDelete { invoice: Uuid, number: i64 },
@@ -156,7 +158,13 @@ impl App {
 
     // ------------------------------------------------------------ actions shared by screens
 
+    /// Generates what the form shows now.
     pub fn start_generate(&mut self, then_email: bool, resolution: Option<ConflictResolution>) {
+        let draft = self.editor.draft.clone();
+        self.generate_draft(draft, then_email, resolution);
+    }
+
+    fn generate_draft(&mut self, draft: invoice_core::validation::InvoiceDraft, then_email: bool, resolution: Option<ConflictResolution>) {
         if self.busy {
             return; // a critical operation is already running
         }
@@ -165,10 +173,9 @@ impl App {
             Ok(d) => d,
             Err(e) => return self.show_error("Export folder", e.to_string()),
         };
-        let draft = self.editor.draft.clone();
         self.busy = true;
         self.busy_label = "Generating and verifying the PDF…";
-        self.jobs.spawn(&service, move |s| JobResult::Generated { result: s.generate(&draft, &dir, resolution), then_email });
+        self.jobs.spawn(&service, move |s| JobResult::Generated { result: s.generate(&draft, &dir, resolution), then_email, draft: Box::new(draft) });
     }
 
     pub fn uses_smtp(&self) -> bool {
@@ -258,7 +265,7 @@ impl App {
         while let Some(result) = self.jobs.try_recv() {
             match result {
                 JobResult::Preview { seq, result } => self.editor.preview_finished(&self.ctx, seq, result),
-                JobResult::Generated { result, then_email } => {
+                JobResult::Generated { result, then_email, draft } => {
                     self.busy = false;
                     match result {
                         Ok(GenerateOutcome::Created { record, exported_to }) => {
@@ -271,10 +278,10 @@ impl App {
                             } else {
                                 self.notify(format!("Invoice {} saved and verified.", record.number));
                             }
-                            self.editor.after_generate(&self.service());
+                            self.editor.after_generate(&self.service(), record.period());
                         }
-                        Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version }) => {
-                            self.modal = Modal::Conflict { existing, suggested: suggested_version, action: PendingExport::Generate { then_email } };
+                        Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version, owner }) => {
+                            self.modal = Modal::Conflict { existing, suggested: suggested_version, owner, action: PendingExport::Generate { then_email, draft } };
                         }
                         Err(e) => self.show_service_error(e, None),
                     }
@@ -286,10 +293,10 @@ impl App {
                             self.notify(format!("Exported the original PDF of invoice {} to {}", record.number, exported_to.display()));
                             self.history.dirty = true;
                         }
-                        Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version }) => {
+                        Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version, owner }) => {
                             if let Some(id) = self.history.selected {
                                 let dir = existing.parent().map(PathBuf::from).unwrap_or_default();
-                                self.modal = Modal::Conflict { existing, suggested: suggested_version, action: PendingExport::Reexport { invoice: id, dir } };
+                                self.modal = Modal::Conflict { existing, suggested: suggested_version, owner, action: PendingExport::Reexport { invoice: id, dir } };
                             }
                         }
                         Err(e) => self.show_service_error(e, None),
@@ -487,15 +494,21 @@ impl App {
                     }
                 });
             }
-            Modal::Conflict { existing, suggested, action } => {
-                let (existing, suggested, action) = (existing.clone(), suggested.clone(), action.clone());
+            Modal::Conflict { existing, suggested, owner, action } => {
+                let (existing, suggested, owner, action) = (existing.clone(), suggested.clone(), *owner, action.clone());
                 widgets::modal(ctx, "conflict", |ui| {
                     ui.label(RichText::new("A file with this name already exists").size(18.0).strong());
                     ui.label(existing.display().to_string());
+                    if let PendingExport::Generate { draft, .. } = &action {
+                        ui.label(RichText::new(format!("Saving the invoice for {}.", draft.period)).strong());
+                    }
+                    if let Some(n) = owner {
+                        ui.label(RichText::new(format!("It is the PDF of invoice {n}, so it is kept as it is.")).color(theme::palette(ui).warning));
+                    }
                     ui.add_space(8.0);
                     let mut choice = None;
                     ui.horizontal(|ui| {
-                        if widgets::secondary_button(ui, "Replace Existing File", true).clicked() {
+                        if owner.is_none() && widgets::secondary_button(ui, "Replace Existing File", true).clicked() {
                             choice = Some(ConflictResolution::ReplaceExisting);
                         }
                         if widgets::primary_button(ui, &format!("Save as “{suggested}”"), true).clicked() {
@@ -508,7 +521,7 @@ impl App {
                     if let Some(c) = choice {
                         close = true;
                         next = Some(Box::new(move |app: &mut App| match action {
-                            PendingExport::Generate { then_email } => app.start_generate(then_email, Some(c)),
+                            PendingExport::Generate { then_email, draft } => app.generate_draft(*draft, then_email, Some(c)),
                             PendingExport::Reexport { invoice, dir } => app.start_reexport(invoice, dir, Some(c)),
                         }));
                     }
@@ -592,7 +605,7 @@ impl App {
                 let smtp = preview.kind == invoice_core::model::EmailClientKind::Smtp;
                 widgets::modal_sized(ctx, "email-preview", 680.0, |ui| {
                     let p = theme::palette(ui);
-                    ui.label(RichText::new(format!("Email preview — Invoice {}", preview.number)).size(18.0).strong());
+                    ui.label(RichText::new(format!("Email preview — Invoice {} · {}", preview.number, preview.period)).size(18.0).strong());
                     ui.label(RichText::new(if smtp { format!("Sends through {}", preview.client) } else { format!("Opens as a draft in {}. Nothing is sent until you press Send there.", preview.client) }).color(p.secondary));
                     ui.add_space(6.0);
                     let m = &preview.message;

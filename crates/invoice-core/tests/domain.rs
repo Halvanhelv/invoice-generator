@@ -216,6 +216,7 @@ fn context() -> ValidationContext {
         suggested_number: 39,
         used_numbers: BTreeSet::from([37, 38]),
         existing_periods: BTreeMap::from([(p(2026, 10), vec![37]), (p(2026, 11), vec![38])]),
+        today: d(2026, 12, 28),
     }
 }
 
@@ -258,9 +259,13 @@ fn ambiguous_amount_requires_confirmation() {
 }
 
 #[test]
-fn existing_period_is_a_warning() {
+fn existing_period_needs_confirmation_then_stays_a_warning() {
     let mut x = InvoiceDraft::new(p(2026, 11), d(2026, 11, 27), &settings().invoice, None);
     x.set_amount_text("100");
+    let v = validate(&x, &context());
+    assert!(v.issues.iter().any(|i| i.severity == Severity::NeedsConfirmation && i.message.contains("#38")));
+    assert!(v.can_preview() && !v.can_generate());
+    x.confirmed_duplicate_period = Some(p(2026, 11));
     let v = validate(&x, &context());
     assert!(v.issues.iter().any(|i| i.severity == Severity::Warning && i.message.contains("#38")));
     assert!(v.can_generate());

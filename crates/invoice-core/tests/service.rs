@@ -290,8 +290,10 @@ fn numbering_rules() {
     assert_eq!(revs[0].totals.total.minor_units, 10_000);
     assert_eq!(revs[1].totals.total.minor_units, 20_000);
     assert!(e.service.store.check_stored_pdfs().unwrap().is_empty());
-    // New year does not reset numbering.
-    let (c, _) = created(e.service.generate(&draft(&e, p(2027, 1), "100"), &e.export, None).unwrap());
+    // New year does not reset numbering. (January 2027 is still ahead on the test clock: confirmed.)
+    let mut january = draft(&e, p(2027, 1), "100");
+    january.confirmed_future_period = Some(p(2027, 1));
+    let (c, _) = created(e.service.generate(&january, &e.export, None).unwrap());
     assert_eq!(c.number, 39);
 }
 

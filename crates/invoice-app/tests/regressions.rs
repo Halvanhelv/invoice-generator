@@ -218,3 +218,77 @@ fn bug_typed_date_is_ignored_when_clicking_generate_pdf_with_the_mouse() {
     let r = &h.state().service().store.invoices().unwrap()[0];
     assert_eq!(r.latest.snapshot.dates.issue_date.iso(), "2026-12-15", "mouse click: invoice was issued on {}", r.latest.snapshot.dates.issue_date);
 }
+
+fn generate_pdf(h: &mut Harness<'static, App>) {
+    h.get_by_label("Generate PDF").click_accesskit();
+    h.step();
+    wait_until(h, "generation", |a| !a.busy && (a.last_result.is_some() || !matches!(a.modal, invoice_app::app::Modal::None)));
+}
+
+#[test]
+fn bug_after_generating_the_form_jumps_to_the_next_month() {
+    let e = env();
+    let mut h = harness(&e);
+    onboard(&mut h, &e);
+    let month = h.state().editor.draft.period;
+    set_amount(&mut h, "100");
+    generate_pdf(&mut h);
+    assert!(h.state().last_result.is_some(), "generated");
+    assert_eq!(h.state().editor.draft.period, month, "the form stays on the month just invoiced");
+    // Pressing Generate again makes nothing: the month already has its invoice.
+    set_amount(&mut h, "100");
+    assert!(!h.state().editor.validation.as_ref().unwrap().can_generate());
+    h.get_by_label("Generate PDF").click_accesskit();
+    h.run_steps(5);
+    assert_eq!(h.state().service().store.invoices().unwrap().iter().filter(|r| r.period() == month).count(), 1);
+    // Only an explicit confirmation for this month allows a second one.
+    h.get_by_label(&format!("Make another invoice for {month}")).click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().editor.validation.as_ref().unwrap().can_generate());
+}
+
+#[test]
+fn bug_replace_generates_what_the_form_shows_when_the_button_is_clicked() {
+    let e = env();
+    let mut h = harness(&e);
+    onboard(&mut h, &e);
+    set_amount(&mut h, "100");
+    let name = h.state().editor.validation.as_ref().unwrap().snapshot.as_ref().unwrap().filename.clone();
+    std::fs::create_dir_all(&e.export).unwrap();
+    std::fs::write(e.export.join(&name), b"user file").unwrap();
+    generate_pdf(&mut h);
+    assert!(matches!(h.state().modal, invoice_app::app::Modal::Conflict { .. }), "asks about the existing file");
+    // The form changes behind the dialog (another month, another amount).
+    let service = h.state().service();
+    let asked = h.state().editor.draft.period;
+    h.state_mut().editor.draft.set_amount_text("999");
+    h.state_mut().editor.draft.period = asked.previous().previous().previous();
+    h.state_mut().editor.revalidate(&service);
+    h.get_by_label("Replace Existing File").click_accesskit();
+    h.step();
+    wait_until(&mut h, "generation", |a| !a.busy && a.last_result.is_some());
+    let records = service.store.invoices().unwrap();
+    let made = records.iter().max_by_key(|r| r.number).unwrap();
+    assert_eq!(made.period(), asked, "the invoice the dialog asked about");
+    assert_eq!(made.latest.totals.total.minor_units, 10_000);
+}
+
+#[test]
+fn bug_replace_overwrites_the_pdf_of_another_invoice() {
+    let e = env();
+    let mut h = harness(&e);
+    onboard(&mut h, &e);
+    let month = h.state().editor.draft.period;
+    set_amount(&mut h, "100");
+    generate_pdf(&mut h);
+    let first = h.state().last_result.clone().unwrap();
+    let original = std::fs::read(&first.exported_to).unwrap();
+    set_amount(&mut h, "250");
+    h.get_by_label(&format!("Make another invoice for {month}")).click_accesskit();
+    h.run_steps(3);
+    generate_pdf(&mut h);
+    assert!(matches!(h.state().modal, invoice_app::app::Modal::Conflict { .. }));
+    assert!(h.query_by_label("Replace Existing File").is_none(), "no Replace for another invoice's PDF");
+    assert!(h.query_by_label_contains(&format!("PDF of invoice {}", first.number)).is_some());
+    assert_eq!(std::fs::read(&first.exported_to).unwrap(), original);
+}

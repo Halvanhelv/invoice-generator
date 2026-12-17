@@ -32,6 +32,12 @@ pub struct InvoiceDraft {
     /// Email-only breakdown rows as typed: (label, amount text).
     #[serde(default)]
     pub email_lines: Vec<(String, String)>,
+    /// The user explicitly asked for another invoice for this month, which already has one.
+    #[serde(default)]
+    pub confirmed_duplicate_period: Option<BillingPeriod>,
+    /// The user explicitly asked for an invoice for this month, which has not started yet.
+    #[serde(default)]
+    pub confirmed_future_period: Option<BillingPeriod>,
 }
 
 impl InvoiceDraft {
@@ -52,11 +58,18 @@ impl InvoiceDraft {
             revising_invoice_id: None,
             revising_invoice_number: None,
             email_lines: Vec::new(),
+            confirmed_duplicate_period: None,
+            confirmed_future_period: None,
         }
     }
 
-    /// Changes the period; only dates the user has not overridden follow it.
+    /// Changes the period; only dates the user has not overridden follow it. A confirmation given
+    /// for the old month (second invoice, future month) is dropped.
     pub fn set_period(&mut self, period: BillingPeriod, today: CalendarDate) {
+        if period != self.period {
+            self.confirmed_duplicate_period = None;
+            self.confirmed_future_period = None;
+        }
         self.period = period;
         let d = InvoiceDates::defaults(period, today);
         for f in DateField::ALL {
@@ -112,16 +125,31 @@ pub enum IssueField {
     Filename,
 }
 
+/// Issues the form handles in its own way (instead of matching on the message).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IssueKind {
+    General,
+    /// The month already has an invoice.
+    AlreadyInvoiced,
+    /// The month is after the current one.
+    FuturePeriod,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Issue {
     pub field: IssueField,
     pub severity: Severity,
     pub message: String,
+    pub kind: IssueKind,
 }
 
 impl Issue {
     fn new(field: IssueField, severity: Severity, message: impl Into<String>) -> Issue {
-        Issue { field, severity, message: message.into() }
+        Issue { field, severity, message: message.into(), kind: IssueKind::General }
+    }
+
+    fn of(kind: IssueKind, field: IssueField, severity: Severity, message: impl Into<String>) -> Issue {
+        Issue { kind, ..Issue::new(field, severity, message) }
     }
 }
 
@@ -155,6 +183,8 @@ pub struct ValidationContext {
     pub used_numbers: BTreeSet<i64>,
     /// Existing invoice numbers per period (except the one being revised).
     pub existing_periods: BTreeMap<BillingPeriod, Vec<i64>>,
+    /// Today, from the service clock: a period after this month is a future month.
+    pub today: CalendarDate,
 }
 
 pub const MAXIMUM_AMOUNT_MINOR: i64 = 10_000_000_00;
@@ -210,11 +240,24 @@ pub fn validate(draft: &InvoiceDraft, ctx: &ValidationContext) -> Validation {
             format!("Invoice number {number} has already been used. Numbers are never reused."),
         ));
     }
+    // The picked month is the month invoiced: a second invoice for it, or one for a month that
+    // has not started, is made only when the user says so for that month.
     if draft.revising_invoice_number.is_none() {
         if let Some(existing) = ctx.existing_periods.get(&draft.period).filter(|v| !v.is_empty()) {
             let list: Vec<String> = existing.iter().map(|n| format!("#{n}")).collect();
-            issues.push(Issue::new(F::Dates, S::Warning, format!("{} is already invoiced ({}).", draft.period, list.join(", "))));
+            let confirmed = draft.confirmed_duplicate_period == Some(draft.period);
+            let (severity, tail) = if confirmed { (S::Warning, "This will be another invoice for it.") } else { (S::NeedsConfirmation, "Confirm to make another invoice for it.") };
+            issues.push(Issue::of(IssueKind::AlreadyInvoiced, F::Dates, severity, format!("{} is already invoiced ({}). {tail}", draft.period, list.join(", "))));
         }
+    }
+    let current = BillingPeriod::containing(ctx.today);
+    if draft.period > current && draft.confirmed_future_period != Some(draft.period) {
+        issues.push(Issue::of(
+            IssueKind::FuturePeriod,
+            F::Dates,
+            S::NeedsConfirmation,
+            format!("{} has not started yet (this month is {current}). Confirm to invoice it in advance.", draft.period),
+        ));
     }
 
     let d = &draft.dates;

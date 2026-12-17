@@ -130,7 +130,14 @@ Use **Invoice History › Import PDFs…** (⌘O) or drop PDFs on the window. Re
 2. Check the preview.
 3. Press **Generate & Create Email** (⇧⌘S) or **Generate PDF** (⌘S).
 
-The PDF is saved to the export folder (default `~/Documents/Invoices`) and the app keeps its own copy. If a file with the same name exists, you choose **Replace**, **Save as v2** or **Cancel** — nothing is ever overwritten silently.
+The PDF is saved to the export folder (default `~/Documents/Invoices`) and the app keeps its own copy. If a file with the same name exists, you choose **Replace**, **Save as v2** or **Cancel** — nothing is ever overwritten silently. A file that is the PDF of another invoice in the history is never replaced: only **Save as v2** or **Cancel** are offered.
+
+The month you pick is the month invoiced:
+
+- After an invoice is made, the form stays on that month; it never moves to another month by itself.
+- A month that already has an invoice asks before a second one (**Make another invoice for …**). To change an invoice, use **Edit as New Revision** in History instead: it keeps the number.
+- A month after the current one asks too (**Invoice … in advance**).
+- Each confirmation is for that month only: picking another month asks again.
 
 ## Email integration
 

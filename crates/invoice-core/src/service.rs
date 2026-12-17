@@ -57,7 +57,8 @@ pub struct EmailFallback {
 pub enum GenerateOutcome {
     Created { record: Box<InvoiceRecord>, exported_to: PathBuf },
     /// A file with that name exists: ask the user, then call again with a resolution.
-    NeedsConflictResolution { existing: PathBuf, suggested_version: String },
+    /// `owner` is the number of another invoice whose PDF it is: that file is never replaced.
+    NeedsConflictResolution { existing: PathBuf, suggested_version: String, owner: Option<i64> },
 }
 
 pub type ClientFactory = Box<dyn Fn(EmailClientKind) -> Box<dyn EmailClient> + Send + Sync>;
@@ -70,6 +71,8 @@ pub type SmtpSender = Box<dyn Fn(&SmtpSettings, &str, Option<&lettre::Message>) 
 pub struct EmailPreview {
     pub invoice: Uuid,
     pub number: i64,
+    /// The month the invoice is for, shown on the preview.
+    pub period: BillingPeriod,
     pub kind: EmailClientKind,
     /// Where it goes: the mail app's name, or the SMTP server.
     pub client: String,
@@ -167,7 +170,7 @@ impl InvoiceService {
                 periods.entry(r.period()).or_default().push(r.number);
             }
         }
-        Ok(ValidationContext { settings, payment: self.store.load_payment()?, suggested_number: suggested, used_numbers: used, existing_periods: periods })
+        Ok(ValidationContext { settings, payment: self.store.load_payment()?, suggested_number: suggested, used_numbers: used, existing_periods: periods, today: self.today() })
     }
 
     pub fn validate(&self, draft: &InvoiceDraft) -> Result<Validation, ServiceError> {
@@ -208,10 +211,8 @@ impl InvoiceService {
         if !report.passed() {
             return Err(ServiceError::Verification(report));
         }
-        if resolution.is_none() {
-            if let Some(ExportError::Conflict { existing, suggested_version }) = export::conflict(dir, &snapshot.filename) {
-                return Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version });
-            }
+        if let Some(outcome) = self.check_conflict(dir, &snapshot.filename, draft.revising_invoice_id, resolution)? {
+            return Ok(outcome);
         }
 
         let invoice_id = draft.revising_invoice_id.unwrap_or_else(Uuid::new_v4);
@@ -264,6 +265,39 @@ impl InvoiceService {
         }
     }
 
+    /// With no resolution yet, a name conflict asks the user. Replacing is refused when the file
+    /// is the exported PDF of another invoice in the history (`own` may replace its own file).
+    fn check_conflict(&self, dir: &Path, filename: &str, own: Option<Uuid>, resolution: Option<ConflictResolution>) -> Result<Option<GenerateOutcome>, ServiceError> {
+        let Some(ExportError::Conflict { existing, suggested_version }) = export::conflict(dir, filename) else { return Ok(None) };
+        let owner = self.exported_by(&existing, own)?;
+        match (resolution, owner) {
+            (None, owner) => Ok(Some(GenerateOutcome::NeedsConflictResolution { existing, suggested_version, owner })),
+            (Some(ConflictResolution::ReplaceExisting), Some(n)) => Err(ServiceError::Export(ExportError::FileSystem(format!(
+                "“{}” is the PDF of invoice {n} and is not replaced. Save as “{suggested_version}” instead.",
+                existing.file_name().unwrap_or_default().to_string_lossy()
+            )))),
+            _ => Ok(None),
+        }
+    }
+
+    /// The number of the invoice (other than `own`) any of whose revisions was exported to `path`.
+    fn exported_by(&self, path: &Path, own: Option<Uuid>) -> Result<Option<i64>, ServiceError> {
+        let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        for record in self.store.invoices()? {
+            if Some(record.id) == own {
+                continue;
+            }
+            for rev in self.store.revisions(record.id)? {
+                let Some(exported) = rev.export_path.as_deref() else { continue };
+                let exported = std::fs::canonicalize(exported).unwrap_or_else(|_| PathBuf::from(exported));
+                if exported == target {
+                    return Ok(Some(record.number));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     // ------------------------------------------------------------- history operations
 
     pub fn internal_pdf(&self, rev: &InvoiceRevision) -> PathBuf {
@@ -292,10 +326,8 @@ impl InvoiceService {
         let src = self.verified_stored_pdf(&record.latest)?;
         let data = std::fs::read(&src).map_err(|e| ServiceError::Storage(e.to_string()))?;
         let name = record.latest.original_filename.clone();
-        if resolution.is_none() {
-            if let Some(ExportError::Conflict { existing, suggested_version }) = export::conflict(dir, &name) {
-                return Ok(GenerateOutcome::NeedsConflictResolution { existing, suggested_version });
-            }
+        if let Some(outcome) = self.check_conflict(dir, &name, Some(id), resolution)? {
+            return Ok(outcome);
         }
         let pending = export::write(&data, dir, &name, resolution).map_err(ServiceError::Export)?;
         let path = pending.path.clone();
@@ -344,7 +376,7 @@ impl InvoiceService {
         let (message, _) = self.outgoing(&record, kind, &settings)?;
         let attachment_size = std::fs::metadata(&message.attachment).map(|m| m.len()).unwrap_or(0);
         let client = if kind == EmailClientKind::Smtp { format!("SMTP · {}:{}", settings.email.smtp.host.trim(), settings.email.smtp.port) } else { (self.clients)(kind).name() };
-        Ok(EmailPreview { invoice: id, number: record.number, kind, client, message, attachment_size })
+        Ok(EmailPreview { invoice: id, number: record.number, period: record.period(), kind, client, message, attachment_size })
     }
 
     /// Opens a draft with the stored PDF. Repeating it never creates a new invoice. Never sends:
